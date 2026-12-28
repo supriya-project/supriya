@@ -46,3 +46,6 @@ mypycov/
 # Misc.
 .DS_Store
 .ipynb_checkpoints/
+
+# UV
+uv.lock

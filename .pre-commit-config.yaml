@@ -18,7 +18,3 @@ repos:
     types_or: [python, pyi]
   - id: ruff-format
     types_or: [python, pyi]
-- repo: https://github.com/astral-sh/uv-pre-commit
-  rev: 0.13.7
-  hooks:
-  - id: uv-lock
