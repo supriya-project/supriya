@@ -77,8 +77,15 @@ class Envelope:
             else:
                 curves_.append(float(x))
         self._curves: tuple[EnvelopeShape | UGenOperable | float, ...] = tuple(curves_)
-        self._envelope_segments = tuple(
-            utils.zip_cycled(self._amplitudes, self._durations, self._curves)
+        self._envelope_segments: tuple[
+            tuple[
+                EnvelopeShape | UGenOperable | float,
+                ...,
+            ],
+            ...,
+        ] = tuple(
+            tuple(x)
+            for x in utils.zip_cycled(self._amplitudes, self._durations, self._curves)
         )
 
     def __plot__(self) -> tuple["numpy.ndarray", float]:
@@ -370,11 +377,11 @@ class Envelope:
     ### PUBLIC PROPERTIES ###
 
     @property
-    def amplitudes(self) -> tuple[UGenOperable | float]:
+    def amplitudes(self) -> tuple[UGenOperable | float, ...]:
         return (self.initial_amplitude,) + tuple(_[0] for _ in self.envelope_segments)
 
     @property
-    def curves(self) -> tuple[EnvelopeShape | UGenOperable | float]:
+    def curves(self) -> tuple[EnvelopeShape | UGenOperable | float, ...]:
         return tuple(_[2] for _ in self.envelope_segments)
 
     @property
@@ -382,11 +389,19 @@ class Envelope:
         return sum(self.durations)
 
     @property
-    def durations(self) -> tuple[UGenOperable | float]:
+    def durations(self) -> tuple[UGenOperable | float, ...]:
         return tuple(_[1] for _ in self.envelope_segments)
 
     @property
-    def envelope_segments(self):
+    def envelope_segments(
+        self,
+    ) -> tuple[
+        tuple[
+            EnvelopeShape | UGenOperable | float,
+            ...,
+        ],
+        ...,
+    ]:
         return self._envelope_segments
 
     @property
