@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from enum import Enum
 from itertools import zip_longest
@@ -44,6 +45,13 @@ from ..enums import (
 )
 from ..typing import MISSING, CalculationRateLike, Default, Missing, ParameterRateLike
 from ..utils import flatten, iterate_nwise
+
+
+class SynthDefWarning(Warning):
+    pass
+
+
+warnings.simplefilter("always", SynthDefWarning)
 
 
 class Check(Enum):
@@ -4941,17 +4949,20 @@ class UGen(UGenOperable, Sequence):
         self._inputs = tuple(inputs)
         self._input_keys = tuple(input_keys)
         self._uuid: uuid.UUID | None = None
-        if SynthDefBuilder._active_builders:
-            builder = SynthDefBuilder._active_builders[-1]
-            self._uuid = builder._uuid
-            builder._add_ugen(self)
-        for input_ in self._inputs:
-            if isinstance(input_, OutputProxy) and input_.ugen._uuid != self._uuid:
-                raise SynthDefError("UGen input in different scope")
         self._values = tuple(
             OutputProxy(ugen=self, index=i)
             for i in range(getattr(self, "_channel_count", 1))
         )
+        # Add to active builder
+        builder: SynthDefBuilder | None = None
+        if SynthDefBuilder._active_builders:
+            builder = SynthDefBuilder._active_builders[-1]
+            self._uuid = builder._uuid
+        for input_ in self._inputs:
+            if isinstance(input_, OutputProxy) and input_.ugen._uuid != self._uuid:
+                raise SynthDefError("UGen input in different scope")
+        if builder is not None:
+            builder._add_ugen(self)
 
     @overload
     def __getitem__(self, i: int) -> OutputProxy:
@@ -5383,7 +5394,13 @@ class SynthDefError(Exception):
 
 
 class SynthDef:
-    def __init__(self, ugens: Sequence[UGen], name: str | None = None) -> None:
+    def __init__(
+        self,
+        ugens: Sequence[UGen],
+        name: str | None = None,
+        reblock: float | tuple[str, int] | None = None,
+        resample: float | tuple[str, int] | None = None,
+    ) -> None:
         if not ugens:
             raise SynthDefError("No UGens provided")
         self._ugens = tuple(ugens)
@@ -5756,6 +5773,8 @@ class SynthDefBuilder:
     def __init__(self, **kwargs: Parameter | Sequence[float] | float) -> None:
         self._building = False
         self._parameters: dict[str, Parameter] = {}
+        self._reblock: Reblock | None = None
+        self._resample: Resample | None = None
         self._ugens: list[UGen] = []
         self._uuid = uuid.uuid4()
         for key, value in kwargs.items():
@@ -6527,6 +6546,93 @@ def decompile_synthdefs(value: bytes) -> list[SynthDef]:
         synthdef, index = _decompile_synthdef(value, index)
         synthdefs.append(synthdef)
     return synthdefs
+
+
+def _is_power_of_two(n: int) -> bool:
+    return n > 0 and (n & (n - 1)) == 0
+
+
+class Reblock:
+    """
+    Specify a SynthDef-internal block size.
+
+    Input must be a non-zero integer power-of-two, or a reference to a SynthDef parameter.
+    """
+
+    def __init__(self, block_size: OutputProxy | float = 1.0) -> None:
+        # if a float, it must be 0 or a power of 2
+        if isinstance(block_size, float):
+            if not _is_power_of_two(int(block_size)):
+                raise ValueError(block_size)
+            self._block_size = float(block_size)
+        # if an output proxy, it must be for a parameter
+        elif isinstance(block_size, OutputProxy):
+            if not isinstance(block_size.ugen, Parameter):
+                raise TypeError(block_size)
+            self._block_size = block_size
+        if SynthDefBuilder._active_builders:
+            builder = SynthDefBuilder._active_builders[-1]
+            if builder._resample is not None:
+                warnings.warn(
+                    "SynthDefBuilder reblocking factor already set.",
+                    SynthDefWarning,
+                )
+            # warn if already set
+            # error if parameter does not belong to the builder
+            if (
+                isinstance(self._block_size, OutputProxy)
+                and self._block_size.ugen._uuid != builder._uuid
+            ):
+                raise SynthDefError("UGen input in different scope")
+            builder._reblock = self
+
+    def build(self) -> tuple[str, int] | float:
+        if isinstance(self._block_size, float):
+            return self._block_size
+        assert isinstance(self._block_size.ugen, Parameter)
+        return self._block_size.ugen.name, self._block_size.index
+
+
+class Resample:
+    """
+    Specify a SynthDef-internal resampling (upsampling) factor.
+
+    Input must be a non-zero integer power-of-two, or a reference to a SynthDef parameter.
+    """
+
+    def __init__(self, resampling_factor: OutputProxy | float = 1.0) -> None:
+        # if a float, it must be a power of 2
+        #   only non-zero positive values are supported now
+        if isinstance(resampling_factor, float):
+            if not _is_power_of_two(int(resampling_factor)):
+                raise ValueError(resampling_factor)
+            self._resampling_factor = float(resampling_factor)
+        # if an output proxy, it must be for a parameter
+        elif isinstance(resampling_factor, OutputProxy):
+            if not isinstance(resampling_factor.ugen, Parameter):
+                raise TypeError(resampling_factor)
+            self._resampling_factor = resampling_factor
+        if SynthDefBuilder._active_builders:
+            builder = SynthDefBuilder._active_builders[-1]
+            # warn if already set
+            if builder._resample is not None:
+                warnings.warn(
+                    "SynthDefBuilder resampling factor already set.",
+                    SynthDefWarning,
+                )
+            # error if parameter does not belong to the builder
+            if (
+                isinstance(self._block_size, OutputProxy)
+                and self._block_size.ugen._uuid != builder._uuid
+            ):
+                raise SynthDefError("UGen input in different scope")
+            builder._resample = self
+
+    def build(self) -> tuple[str, int] | float:
+        if isinstance(self._resampling_factor, float):
+            return self._resampling_factor
+        assert isinstance(self._resampling_factor.ugen, Parameter)
+        return self._resampling_factor.ugen.name, self._resampling_factor.index
 
 
 class SuperColliderSynthDef:
