@@ -370,9 +370,9 @@ class CopyBuffer(Request):
         >>> request = CopyBuffer(
         ...     source_buffer_id=1,
         ...     target_buffer_id=2,
-        ...     frame_count=512,
-        ...     source_starting_frame=0,
-        ...     target_starting_frame=128,
+        ...     count=512,
+        ...     source_index=0,
+        ...     target_index=128,
         ... )
         >>> request.to_osc()
         OscMessage('/b_gen', 2, 'copy', 128, 1, 0, 512)
@@ -380,9 +380,9 @@ class CopyBuffer(Request):
 
     source_buffer_id: SupportsInt
     target_buffer_id: SupportsInt
-    frame_count: int = -1
-    source_starting_frame: int = 0
-    target_starting_frame: int = 0
+    count: int = -1
+    source_index: int = 0
+    target_index: int = 0
 
     def _get_response_patterns(
         self,
@@ -394,10 +394,10 @@ class CopyBuffer(Request):
             RequestName.BUFFER_GENERATE,
             int(self.target_buffer_id),
             "copy",
-            int(self.target_starting_frame),
+            int(self.target_index),
             int(self.source_buffer_id),
-            int(self.source_starting_frame),
-            int(self.frame_count),
+            int(self.source_index),
+            int(self.count),
         )
 
 
@@ -713,7 +713,7 @@ class GenerateBuffer(Request):
         ...     amplitudes=[1, 2, 3],
         ...     frequencies=[4, 5, 6],
         ...     phases=[0.25, 0.5, 0.75],
-        ...     should_normalize=True,
+        ...     normalize=True,
         ... )
         >>> request.to_osc()
         OscMessage('/b_gen', 1, 'sine3', 1, 4.0, 1.0, 0.25, 5.0, 2.0, 0.5, 6.0, 3.0, 0.75)
@@ -725,8 +725,8 @@ class GenerateBuffer(Request):
     frequencies: Sequence[float] | None
     phases: Sequence[float] | None
     as_wavetable: bool = False
-    should_clear_first: bool = False
-    should_normalize: bool = False
+    clear_first: bool = True
+    normalize: bool = True
 
     def _get_response_patterns(
         self,
@@ -737,11 +737,7 @@ class GenerateBuffer(Request):
         contents: list[OscArgument] = [
             int(self.buffer_id),
             self.command_name,
-            (
-                self.should_normalize
-                | (self.as_wavetable * 2)
-                | (self.should_clear_first * 4)
-            ),
+            (self.normalize | (self.as_wavetable * 2) | (self.clear_first * 4)),
         ]
         sequences = []
         if self.frequencies:

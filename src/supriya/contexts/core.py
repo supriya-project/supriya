@@ -750,11 +750,11 @@ class Context(metaclass=abc.ABCMeta):
     def copy_buffer(
         self,
         *,
+        count: int,
         source_buffer: Buffer,
+        source_index: int,
         target_buffer: Buffer,
-        source_starting_frame: int,
-        target_starting_frame: int,
-        frame_count: int,
+        target_index: int,
     ) -> None:
         """
         Copy a buffer.
@@ -763,19 +763,17 @@ class Context(metaclass=abc.ABCMeta):
 
         :param source_buffer: The buffer to copy from.
         :param target_buffer: The buffer to copy to.
-        :param source_starting_frame: The frame index in the source buffer to start
-            reading from.
-        :param target_starting_frame: The frame index in the target buffer to start
-            writing at.
-        :param frame_count: The number of frames to copy.
+        :param source_index: The sample index in the source buffer to start reading from.
+        :param target_index: The sample index in the target buffer to start writing at.
+        :param count: The number of frames to copy.
         """
         self._validate_can_request()
         request = CopyBuffer(
-            frame_count=frame_count,
+            count=count,
             source_buffer_id=source_buffer,
-            source_starting_frame=source_starting_frame,
+            source_index=source_index,
             target_buffer_id=target_buffer,
-            target_starting_frame=target_starting_frame,
+            target_index=target_index,
         )
         self._add_requests(request)
 
@@ -786,23 +784,19 @@ class Context(metaclass=abc.ABCMeta):
         self._validate_can_request()
         self._add_requests(DoNothing())
 
-    def fill_buffer(
-        self, buffer: Buffer, starting_frame: int, frame_count: int, value: float
-    ) -> None:
+    def fill_buffer(self, buffer: Buffer, index: int, count: int, value: float) -> None:
         """
         Fill a buffer with a single value.
 
         Emit ``/b_fill`` requests.
 
         :param buffer: The buffer to fill.
-        :param starting_frame: The frame index to start filling at.
-        :param frame_count: The number of frames to fill.
+        :param index: The frame index to start filling at.
+        :param count: The number of frames to fill.
         :param value: The value to fill with.
         """
         self._validate_can_request()
-        request = FillBuffer(
-            buffer_id=buffer, items=[(starting_frame, frame_count, value)]
-        )
+        request = FillBuffer(buffer_id=buffer, items=[(index, count, value)])
         self._add_requests(request)
 
     def fill_bus_range(
@@ -974,8 +968,8 @@ class Context(metaclass=abc.ABCMeta):
         frequencies: Sequence[float] | None = None,
         phases: Sequence[float] | None = None,
         as_wavetable: bool = False,
-        should_clear_first: bool = False,
-        should_normalize: bool = False,
+        clear_first: bool = True,
+        normalize: bool = True,
     ) -> None:
         """
         Generate a buffer.
@@ -988,8 +982,8 @@ class Context(metaclass=abc.ABCMeta):
         :param frequencies: A sequence of partial frequencies.
         :param phases: A sequence of partial phases.
         :param as_wavetable: Flag for generating the output in wavetable format.
-        :param should_clear_first: Flag for clearing the buffer before generating.
-        :param should_normalize: Flag for normalizing the generated output.
+        :param clear_first: Flag for clearing the buffer before generating.
+        :param normalize: Flag for normalizing the generated output.
         """
         self._validate_can_request()
         if not amplitudes:
@@ -1010,8 +1004,8 @@ class Context(metaclass=abc.ABCMeta):
             frequencies=frequencies,
             phases=phases,
             as_wavetable=as_wavetable,
-            should_clear_first=should_clear_first,
-            should_normalize=should_normalize,
+            clear_first=clear_first,
+            normalize=normalize,
         )
         self._add_requests(request)
 
