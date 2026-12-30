@@ -5417,6 +5417,8 @@ class SynthDef:
         self._parameters: dict[str, tuple[Parameter, int]] = (
             self._collect_indexed_parameters(self._controls)
         )
+        self._reblock = reblock
+        self._resample = resample
         self._compiled_graph = _compile_ugen_graph(self)
 
     def __graph__(self) -> Graph:
@@ -5631,11 +5633,16 @@ class SynthDef:
         return f"<{type(self).__name__}: {self.effective_name}>"
 
     def __str__(self) -> str:
-        result = [
-            "synthdef:",
-            f"    name: {self.effective_name}",
-            "    ugens:",
-        ]
+        result = ["synthdef:", f"    name: {self.effective_name}"]
+        if isinstance(self._reblock, int):
+            result.append(f"    reblock: {self._reblock}")
+        elif isinstance(self._reblock, tuple):
+            result.append(f"    reblock: {self._reblock[0]}[{self._reblock[1]}]")
+        if isinstance(self._resample, float):
+            result.append(f"    resample: {self._resample}")
+        elif isinstance(self._resample, tuple):
+            result.append(f"    resample: {self._resample[0]}[{self._resample[1]}]")
+        result.append("    ugens:")
         grouped_ugens: dict[tuple[type[UGen], CalculationRate, int], list[UGen]] = {}
         for ugen in self.ugens:
             key = (type(ugen), ugen.calculation_rate, ugen.special_index)
@@ -6258,7 +6265,7 @@ def _compile_resampling_factor(synthdef: SynthDef) -> bytes:
         return _encode_float(0.0) + _encode_unsigned_int_32bit(0)
     elif isinstance(synthdef._resample, float):
         return _encode_float(synthdef._resample) + _encode_unsigned_int_32bit(0)
-    name, parameter_output_index = synthdef._reblock
+    name, parameter_output_index = synthdef._resample
     parameter_start_index = synthdef._parameters[name][1]
     return _encode_float(-1.0) + _encode_unsigned_int_32bit(
         parameter_start_index + parameter_output_index
@@ -6606,6 +6613,7 @@ class Reblock:
     """
 
     def __init__(self, block_size: OutputProxy | int = 1) -> None:
+        self._block_size: OutputProxy | int
         # if a int, it must be 0 or a power of 2
         if isinstance(block_size, int):
             if not _is_power_of_two(block_size):
@@ -6636,6 +6644,7 @@ class Reblock:
         if isinstance(self._block_size, int):
             return self._block_size
         assert isinstance(self._block_size.ugen, Parameter)
+        assert self._block_size.ugen.name
         return self._block_size.ugen.name, self._block_size.index
 
 
@@ -6647,6 +6656,7 @@ class Resample:
     """
 
     def __init__(self, resampling_factor: OutputProxy | float = 1.0) -> None:
+        self._resampling_factor: OutputProxy | float
         # if a float, it must be a power of 2
         #   only non-zero positive values are supported now
         if isinstance(resampling_factor, float):
@@ -6668,8 +6678,8 @@ class Resample:
                 )
             # error if parameter does not belong to the builder
             if (
-                isinstance(self._block_size, OutputProxy)
-                and self._block_size.ugen._uuid != builder._uuid
+                isinstance(self._resampling_factor, OutputProxy)
+                and self._resampling_factor.ugen._uuid != builder._uuid
             ):
                 raise SynthDefError("UGen input in different scope")
             builder._resample = self
@@ -6678,6 +6688,7 @@ class Resample:
         if isinstance(self._resampling_factor, float):
             return self._resampling_factor
         assert isinstance(self._resampling_factor.ugen, Parameter)
+        assert self._resampling_factor.ugen.name
         return self._resampling_factor.ugen.name, self._resampling_factor.index
 
 
