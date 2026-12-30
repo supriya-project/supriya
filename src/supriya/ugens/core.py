@@ -5398,7 +5398,7 @@ class SynthDef:
         self,
         ugens: Sequence[UGen],
         name: str | None = None,
-        reblock: float | tuple[str, int] | None = None,
+        reblock: int | tuple[str, int] | None = None,
         resample: float | tuple[str, int] | None = None,
     ) -> None:
         if not ugens:
@@ -6239,6 +6239,47 @@ def synthdef(*args: str | tuple[str, float]) -> Callable[[Callable], SynthDef]:
     return inner
 
 
+def _compile_block_size(synthdef: SynthDef) -> bytes:
+    if synthdef._reblock is None:
+        return _encode_unsigned_int_32bit(0) + _encode_unsigned_int_32bit(0)
+    elif isinstance(synthdef._reblock, int):
+        return _encode_unsigned_int_32bit(
+            synthdef._reblock
+        ) + _encode_unsigned_int_32bit(0)
+    name, parameter_output_index = synthdef._reblock
+    parameter_start_index = synthdef._parameters[name][1]
+    return _encode_unsigned_int_32bit(0xFFFFFFFF) + _encode_unsigned_int_32bit(
+        parameter_start_index + parameter_output_index
+    )
+
+
+def _compile_resampling_factor(synthdef: SynthDef) -> bytes:
+    if synthdef._resample is None:
+        return _encode_float(0.0) + _encode_unsigned_int_32bit(0)
+    elif isinstance(synthdef._resample, float):
+        return _encode_float(synthdef._resample) + _encode_unsigned_int_32bit(0)
+    name, parameter_output_index = synthdef._reblock
+    parameter_start_index = synthdef._parameters[name][1]
+    return _encode_float(-1.0) + _encode_unsigned_int_32bit(
+        parameter_start_index + parameter_output_index
+    )
+
+
+def _compile_local_buffer_count(synthdef: SynthDef) -> bytes:
+    # TODO: Implement this.
+    return _encode_unsigned_int_32bit(0)
+
+
+def _compile_local_audio_bus_count(synthdef: SynthDef) -> bytes:
+    # TODO: Implement this.
+    return _encode_unsigned_int_32bit(0)
+
+
+def _compile_local_control_bus_count(synthdef: SynthDef) -> bytes:
+    # TODO: Implement this.
+    return _encode_unsigned_int_32bit(0)
+
+
 def _compile_constants(synthdef: SynthDef) -> bytes:
     return b"".join(
         [
@@ -6263,11 +6304,11 @@ def _compile_parameters(synthdef: SynthDef) -> bytes:
 
 
 def _compile_synthdef(synthdef: SynthDef, name: str) -> bytes:
-    return b"".join(
-        [
-            _encode_string(name),
-            _compile_ugen_graph(synthdef),
-        ]
+    return (
+        _encode_unsigned_int_32bit(
+            len(compiled := _encode_string(name) + _compile_ugen_graph(synthdef)) + 4
+        )
+        + compiled
     )
 
 
@@ -6304,6 +6345,11 @@ def _compile_ugen_graph(synthdef):
             _compile_parameters(synthdef),
             _compile_ugens(synthdef),
             _encode_unsigned_int_16bit(0),  # no variants, please
+            _compile_block_size(synthdef),
+            _compile_resampling_factor(synthdef),
+            _compile_local_buffer_count(synthdef),
+            _compile_local_audio_bus_count(synthdef),
+            _compile_local_control_bus_count(synthdef),
         ]
     )
 
@@ -6559,12 +6605,12 @@ class Reblock:
     Input must be a non-zero integer power-of-two, or a reference to a SynthDef parameter.
     """
 
-    def __init__(self, block_size: OutputProxy | float = 1.0) -> None:
-        # if a float, it must be 0 or a power of 2
-        if isinstance(block_size, float):
-            if not _is_power_of_two(int(block_size)):
+    def __init__(self, block_size: OutputProxy | int = 1) -> None:
+        # if a int, it must be 0 or a power of 2
+        if isinstance(block_size, int):
+            if not _is_power_of_two(block_size):
                 raise ValueError(block_size)
-            self._block_size = float(block_size)
+            self._block_size = int(block_size)
         # if an output proxy, it must be for a parameter
         elif isinstance(block_size, OutputProxy):
             if not isinstance(block_size.ugen, Parameter):
@@ -6586,8 +6632,8 @@ class Reblock:
                 raise SynthDefError("UGen input in different scope")
             builder._reblock = self
 
-    def build(self) -> tuple[str, int] | float:
-        if isinstance(self._block_size, float):
+    def build(self) -> tuple[str, int] | int:
+        if isinstance(self._block_size, int):
             return self._block_size
         assert isinstance(self._block_size.ugen, Parameter)
         return self._block_size.ugen.name, self._block_size.index
