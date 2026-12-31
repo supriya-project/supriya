@@ -6262,7 +6262,7 @@ def _compile_block_size(synthdef: SynthDef) -> bytes:
 
 def _compile_resampling_factor(synthdef: SynthDef) -> bytes:
     if synthdef._resample is None:
-        return _encode_float(0.0) + _encode_unsigned_int_32bit(0)
+        return _encode_float(1.0) + _encode_unsigned_int_32bit(0)
     elif isinstance(synthdef._resample, float):
         return _encode_float(synthdef._resample) + _encode_unsigned_int_32bit(0)
     name, parameter_output_index = synthdef._resample
