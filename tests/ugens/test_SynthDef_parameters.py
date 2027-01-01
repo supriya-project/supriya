@@ -62,6 +62,7 @@ def test_parameters_01_supriya_vs_bytes(py_synthdef_01: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x00\x9e'
             b'\x04test'
                 b'\x00\x00\x00\x01'
                     b'\x00\x00\x00\x00'
@@ -96,7 +97,14 @@ def test_parameters_01_supriya_vs_bytes(py_synthdef_01: SynthDef) -> None:
                             b'\x00\x00\x00\x00'
                             b'\x00\x00\x00\x01'
                             b'\x00\x00\x00\x00'
-                b'\x00\x00',
+                b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00',
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_01.compile()
@@ -149,6 +157,7 @@ def test_parameters_02_supriya_vs_bytes(py_synthdef_02: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x00\xab'
             b'\x04test'
                 b'\x00\x00\x00\x01'
                     b'\x00\x00\x00\x00'
@@ -187,7 +196,14 @@ def test_parameters_02_supriya_vs_bytes(py_synthdef_02: SynthDef) -> None:
                             b'\x00\x00\x00\x01'
                             b'\x00\x00\x00\x01'
                             b'\x00\x00\x00\x00'
-                b'\x00\x00',
+                b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00',
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_02.compile()
@@ -251,6 +267,7 @@ def test_parameters_03_supriya_vs_bytes(py_synthdef_03: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x00\xeb'
             b'\x04test'
                 b'\x00\x00\x00\x02'
                     b'\x00\x00\x00\x00'
@@ -304,7 +321,14 @@ def test_parameters_03_supriya_vs_bytes(py_synthdef_03: SynthDef) -> None:
                             b'\x00\x00\x00\x00'
                             b'\x00\x00\x00\x02'
                             b'\x00\x00\x00\x00'
-                b'\x00\x00',
+                b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00',
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_03.compile()
@@ -386,6 +410,7 @@ def test_parameters_05_supriya_vs_bytes(py_synthdef_05: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x01\x2a'
             b'\x08arrayarg'
                 b'\x00\x00\x00\x01'
                     b'\x00\x00\x00\x00'
@@ -457,6 +482,13 @@ def test_parameters_05_supriya_vs_bytes(py_synthdef_05: SynthDef) -> None:
                             b'\x00\x00\x00\x04'
                                 b'\x00\x00\x00\x00'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_05.compile()
@@ -526,6 +558,7 @@ def test_parameters_06_supriya_vs_bytes(py_synthdef_06: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x01\x49'
             b'\x08arrayarg'
                 b'\x00\x00\x00\x02'
                     b'\x00\x00\x00\x00'
@@ -604,6 +637,13 @@ def test_parameters_06_supriya_vs_bytes(py_synthdef_06: SynthDef) -> None:
                             b'\x00\x00\x00\x04'
                                 b'\x00\x00\x00\x00'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_06.compile()

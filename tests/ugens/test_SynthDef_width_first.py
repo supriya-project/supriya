@@ -241,6 +241,7 @@ def test_02_supriya_vs_bytes(py_synthdef_02: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x02\x3a'
             b'\nPVCopyTest'
                 b'\x00\x00\x00\x06'
                     b'@\x00\x00\x00'
@@ -379,6 +380,13 @@ def test_02_supriya_vs_bytes(py_synthdef_02: SynthDef) -> None:
                         b'\x00\x00'
                             b'\xff\xff\xff\xff\x00\x00\x00\x04\x00\x00\x00\n\x00\x00\x00\x00'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_02.compile()

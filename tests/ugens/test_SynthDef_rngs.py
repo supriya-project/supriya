@@ -52,6 +52,7 @@ def test_rngs_01_supriya_vs_bytes(py_synthdef_01: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x00\xee'
             b'\x0bseedednoise'
                 b'\x00\x00\x00\x02'
                     b'?\x80\x00\x00'
@@ -106,6 +107,13 @@ def test_rngs_01_supriya_vs_bytes(py_synthdef_01: SynthDef) -> None:
                             b'\x00\x00\x00\x03'
                             b'\x00\x00\x00\x00'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef_01.compile()

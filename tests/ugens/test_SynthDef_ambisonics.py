@@ -34,6 +34,7 @@ def test_ambisonics_supriya_vs_bytes(py_synthdef: SynthDef) -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x01\x1b'
             b'\nambisonics'
                 b'\x00\x00\x00\x04'
                     b'>\x80\x00\x00'
@@ -104,6 +105,13 @@ def test_ambisonics_supriya_vs_bytes(py_synthdef: SynthDef) -> None:
                             b'\x00\x00\x00\x03'
                                 b'\x00\x00\x00\x03'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef.compile()
