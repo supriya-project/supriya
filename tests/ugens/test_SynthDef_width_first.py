@@ -32,7 +32,7 @@ def test_01() -> None:
     # fmt: off
     test_compiled_synthdef = (
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
             b'\x00\x00\x01\x3b'
             b'\x0cLocalBufTest'
@@ -247,7 +247,7 @@ def test_02_supriya_vs_bytes(py_synthdef_02: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
             b'\x00\x00\x02\x3a'
             b'\nPVCopyTest'

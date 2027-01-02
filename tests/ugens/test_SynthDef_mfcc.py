@@ -131,7 +131,7 @@ def test_py_compile(
     # fmt: off
     assert py_compiled_synthdef == (
         b"SCgf"
-        b"\x00\x00\x00\x02"
+        b"\x00\x00\x00\x03"
         b"\x00\x01"
             b"\x08MFCCTest"
                 b"\x00\x00\x00\x05"

@@ -31,7 +31,7 @@ def test_demand_supriya_vs_bytes(py_synthdef: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
          b'SCgf'
-         b'\x00\x00\x00\x02'
+         b'\x00\x00\x00\x03'
          b'\x00\x01'
              b'\x00\x00\x01\x03'
              b'\x03foo'

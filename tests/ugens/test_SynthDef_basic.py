@@ -31,7 +31,7 @@ def test_basic_01_supriya_vs_bytes(py_synthdef_01: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
             b'\x00\x00\x00\xd0'
             b'\x03foo'
@@ -123,7 +123,7 @@ def test_basic_02_supriya_vs_bytes(py_synthdef_02: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
             b'\x00\x00\x00\xa5'
             b'\x04test'
@@ -200,7 +200,7 @@ def test_basic_03_supriya_vs_bytes(py_synthdef_03: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
             b'\x00\x00\x00\x7e'
             b'\x04test'
@@ -278,7 +278,7 @@ def test_basic_04_supriya_vs_bytes(py_synthdef_04: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
             b'\x00\x00\x00\x9e'
             b'\x04test'

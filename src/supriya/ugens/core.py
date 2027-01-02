@@ -6399,7 +6399,7 @@ def compile_synthdefs(
     return b"".join(
         [
             b"SCgf",
-            _encode_unsigned_int_32bit(2),
+            _encode_unsigned_int_32bit(3),
             _encode_unsigned_int_16bit(len(synthdefs_)),
             *(
                 _compile_synthdef(
@@ -6657,7 +6657,9 @@ def decompile_synthdefs(value: bytes) -> list[SynthDef]:
     index = 4
     if value[:index] != b"SCgf":
         raise ValueError(value)
-    _file_version, index = _decode_int_32bit(value, index)
+    file_version, index = _decode_int_32bit(value, index)
+    if file_version != 3:
+        raise ValueError(f"Unsupported SynthDef file version: {file_version}")
     synthdef_count, index = _decode_int_16bit(value, index)
     for _ in range(synthdef_count):
         synthdef, index = _decompile_synthdef(value, index)
@@ -6758,7 +6760,7 @@ class Resample:
 
 class SuperColliderSynthDef:
     def __init__(
-        self, name: str, body: str, rates: str | None = None, version: int = 2
+        self, name: str, body: str, rates: str | None = None, version: int = 3
     ):
         self.name = name
         self.body = normalize(body)
