@@ -5419,7 +5419,30 @@ class SynthDef:
         )
         self._reblock = reblock
         self._resample = resample
+        self._local_buffer_count = 0
+        self._local_audio_bus_count = 0
+        self._local_control_bus_count = 0
+        self._count_local_resources()
         self._compiled_graph = _compile_ugen_graph(self)
+
+    def _count_local_resources(self) -> None:
+        from . import LocalBuf, LocalIn, LocalOut
+
+        for ugen in self._ugens:
+            if isinstance(ugen, LocalBuf):
+                self._local_buffer_count += 1
+            elif isinstance(ugen, (LocalIn, LocalOut)):
+                channel_count = (
+                    len(ugen) if isinstance(ugen, LocalIn) else len(ugen.inputs)
+                )
+                if ugen.calculation_rate == CalculationRate.AUDIO:
+                    self._local_audio_bus_count = max(
+                        self._local_audio_bus_count, channel_count
+                    )
+                elif ugen.calculation_rate == CalculationRate.CONTROL:
+                    self._local_control_bus_count = max(
+                        self._local_control_bus_count, channel_count
+                    )
 
     def __graph__(self) -> Graph:
         r"""
@@ -5441,7 +5464,7 @@ class SynthDef:
 
             >>> graph = synthdef.__graph__()
             >>> print(format(graph, "graphviz"))
-            digraph synthdef_4e5d18af62c02b10252a62def13fb402 {
+            digraph synthdef_b4965d0c5177a189e0c5886d3ae7785d {
                 graph [bgcolor=transparent,
                     color=lightslategrey,
                     dpi=72,
@@ -5486,8 +5509,6 @@ class SynthDef:
 
         def connect_nodes(ugen_node_mapping: dict[UGen, Node]) -> None:
             for ugen, tail_node in ugen_node_mapping.items():
-                # Don't graph synthetic inputs (e.g. MaxLocalBufs -> LocalBuf)
-                # because these inputs don't actually exist.
                 # Use the shortest length of input keys vs inputs.
                 for i, (_, input_) in enumerate(zip(ugen._input_keys, ugen._inputs)):
                     if not isinstance(input_, OutputProxy):
@@ -5672,8 +5693,6 @@ class SynthDef:
                     else:
                         for i, value in enumerate(parameter.value):
                             inputs[f"{parameter.name}[{i}]"] = str(value)
-            # Don't graph synthetic inputs (e.g. MaxLocalBufs -> LocalBuf)
-            # because these inputs don't actually exist.
             # Use the shortest length of input keys vs inputs.
             for input_key, input_ in zip(ugen._input_keys, ugen._inputs):
                 if isinstance(input_key, str):
@@ -5869,27 +5888,16 @@ class SynthDefBuilder:
                     starting_control_index += 1
         return controls, control_mapping
 
-    def _cleanup_local_bufs(self, ugens: list[UGen]) -> list[UGen]:
-        from . import LocalBuf, MaxLocalBufs
+    def _assign_local_buffer_ids(self, ugens: list[UGen]) -> list[UGen]:
+        from . import LocalBuf
 
-        filtered_ugens: list[UGen] = []
-        local_bufs: list[UGen] = []
+        local_buffer_id = 0
         for ugen in ugens:
-            if isinstance(ugen, MaxLocalBufs):
-                continue  # purging MaxLocalBufs from the graph so we can rebuild
-            if isinstance(ugen, LocalBuf):
-                local_bufs.append(ugen)
-            filtered_ugens.append(ugen)
-        if local_bufs:
-            max_local_bufs = cast(OutputProxy, MaxLocalBufs.ir(maximum=len(local_bufs)))
-            for local_buf in local_bufs:
-                inputs: list[OutputProxy | float] = list(local_buf.inputs[:2])
-                inputs.append(max_local_bufs)
-                local_buf._inputs = tuple(inputs)
-            # Insert the MaxLocalBufs just before the first LocalBuf
-            index = filtered_ugens.index(local_bufs[0])
-            filtered_ugens[index:index] = [max_local_bufs.ugen]
-        return filtered_ugens
+            if not isinstance(ugen, LocalBuf):
+                continue
+            ugen._inputs = (float(local_buffer_id), *ugen._inputs[1:])
+            local_buffer_id += 1
+        return ugens
 
     def _cleanup_pv_chains(self, ugens: list[UGen]) -> list[UGen]:
         from . import LocalBuf, PV_ChainUGen, PV_Copy
@@ -6048,7 +6056,7 @@ class SynthDefBuilder:
             >>> synthdef = builder.build()
             >>> print(synthdef)
             synthdef:
-                name: 4e5d18af62c02b10252a62def13fb402
+                name: b4965d0c5177a189e0c5886d3ae7785d
                 ugens:
                 -   Control.kr:
                         amplitude: 1.0
@@ -6086,7 +6094,7 @@ class SynthDefBuilder:
                 ugens = controls + ugens
                 ugens = self._remap_controls(ugens, control_mapping)
                 ugens = self._cleanup_pv_chains(ugens)
-                ugens = self._cleanup_local_bufs(ugens)
+                ugens = self._assign_local_buffer_ids(ugens)
                 ugens = self._sort_topologically(ugens)
                 if optimize:
                     ugens = self._optimize(ugens)
@@ -6273,18 +6281,15 @@ def _compile_resampling_factor(synthdef: SynthDef) -> bytes:
 
 
 def _compile_local_buffer_count(synthdef: SynthDef) -> bytes:
-    # TODO: Implement this.
-    return _encode_unsigned_int_32bit(0)
+    return _encode_unsigned_int_32bit(synthdef._local_buffer_count)
 
 
 def _compile_local_audio_bus_count(synthdef: SynthDef) -> bytes:
-    # TODO: Implement this.
-    return _encode_unsigned_int_32bit(0)
+    return _encode_unsigned_int_32bit(synthdef._local_audio_bus_count)
 
 
 def _compile_local_control_bus_count(synthdef: SynthDef) -> bytes:
-    # TODO: Implement this.
-    return _encode_unsigned_int_32bit(0)
+    return _encode_unsigned_int_32bit(synthdef._local_control_bus_count)
 
 
 def _compile_constants(synthdef: SynthDef) -> bytes:
@@ -6585,6 +6590,11 @@ def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
                 inputs.append(output_proxy)
         for _ in range(output_count):
             _output_rate, index = _decode_int_8bit(value, index)
+        if ugen_name == "MaxLocalBufs":
+            raise ValueError(
+                "MaxLocalBufs is not supported: SynthDefs with local buffers must "
+                "be recreated with SuperCollider 3.15 or later"
+            )
         ugen_class = cast(type[UGen], getattr(ugens, ugen_name, None))
         ugen = UGen.__new__(ugen_class)
         if issubclass(ugen_class, Control):
@@ -6629,7 +6639,8 @@ def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
             _variant_value, index = _decode_float(value, index)
     reblock, index = _decode_reblock(value, index, indexed_parameters)
     resample, index = _decode_resample(value, index, indexed_parameters)
-    # TODO: Use local buffer / audio bus / control bus counts once implemented
+    # The local buffer / audio bus / control bus counts are derived from the
+    # UGens by SynthDef, so the values stored in the file are not needed.
     _local_buffer_count, index = _decode_int_32bit(value, index)
     _local_audio_bus_count, index = _decode_int_32bit(value, index)
     _local_control_bus_count, index = _decode_int_32bit(value, index)

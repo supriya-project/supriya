@@ -98,7 +98,8 @@ class LocalBuf(UGen):
         >>> local_buf
         <LocalBuf.ir()[0]>
 
-    LocalBuf creates a ``MaxLocalBufs`` UGen implicitly during SynthDef compilation:
+    ``local_buffer_id`` is assigned by ``SynthDefBuilder.build()``: each LocalBuf
+    receives the next index (0, 1, ...) into the synth's local buffers.
 
     ::
 
@@ -116,7 +117,6 @@ class LocalBuf(UGen):
         >>> for ugen in synthdef.ugens:
         ...     ugen
         ...
-        <MaxLocalBufs.ir()>
         <LocalBuf.ir()>
         <PinkNoise.ar()>
         <FFT.kr()>
@@ -124,6 +124,7 @@ class LocalBuf(UGen):
         <Out.ar()>
     """
 
+    local_buffer_id = param(0)
     channel_count = param(1)
     frame_count = param(1)
 
@@ -136,9 +137,10 @@ class LocalBuf(UGen):
 @ugen(ir=True)
 class MaxLocalBufs(UGen):
     """
-    Sets the maximum number of local buffers in a synth.
+    Deprecated: sets the maximum number of local buffers in a synth.
 
-    Used internally by LocalBuf.
+    Removed from SuperCollider in 3.15, where the number of local buffers is
+    stored in the SynthDef itself. Supriya no longer inserts it.
 
     ::
 
