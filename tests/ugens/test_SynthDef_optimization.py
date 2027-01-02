@@ -23,8 +23,9 @@ def test_optimization_01_supriya_vs_bytes(py_synthdef: SynthDef) -> None:
     # fmt: off
     test_compiled_synthdef = bytes(
         b'SCgf'
-        b'\x00\x00\x00\x02'
+        b'\x00\x00\x00\x03'
         b'\x00\x01'
+            b'\x00\x00\x00\x86'
             b'\toptimized'
                 b'\x00\x00\x00\x02'
                     b'C\xd2\x00\x00'
@@ -52,6 +53,13 @@ def test_optimization_01_supriya_vs_bytes(py_synthdef: SynthDef) -> None:
                             b'\x00\x00\x00\x00'
                                 b'\x00\x00\x00\x00'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef.compile()

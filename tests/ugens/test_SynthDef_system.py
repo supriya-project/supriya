@@ -178,18 +178,17 @@ from supriya.ugens.system import (
                 -   BinaryOpUGen(SUBTRACTION).ir:
                         left: 1.0
                         right: BinaryOpUGen(MULTIPLICATION).ir/0[0]
-                -   Control.kr:
-                        in_: 0.0
-                -   MaxLocalBufs.ir:
-                        maximum: 1.0
                 -   LocalBuf.ir:
                         channel_count: 1.0
+                        local_buffer_id: 0.0
                         frame_count: Control.ir[0:fft_buffer_size]
                 -   BufSamples.ir:
                         buffer_id: LocalBuf.ir[0]
                 -   BinaryOpUGen(MULTIPLICATION).ir/1:
                         left: BufSamples.ir[0]
                         right: 0.5
+                -   Control.kr:
+                        in_: 0.0
                 -   In.ar:
                         channel_count: 1
                         bus: Control.kr[0:in_]
@@ -252,18 +251,17 @@ from supriya.ugens.system import (
                 -   BinaryOpUGen(SUBTRACTION).ir:
                         left: 1.0
                         right: BinaryOpUGen(MULTIPLICATION).ir/0[0]
-                -   Control.kr:
-                        in_: 0.0
-                -   MaxLocalBufs.ir:
-                        maximum: 1.0
                 -   LocalBuf.ir:
                         channel_count: 1.0
+                        local_buffer_id: 0.0
                         frame_count: Control.ir[0:fft_buffer_size]
                 -   BufSamples.ir:
                         buffer_id: LocalBuf.ir[0]
                 -   BinaryOpUGen(MULTIPLICATION).ir/1:
                         left: BufSamples.ir[0]
                         right: 0.5
+                -   Control.kr:
+                        in_: 0.0
                 -   In.ar:
                         channel_count: 1
                         bus: Control.kr[0:in_]
@@ -332,18 +330,17 @@ from supriya.ugens.system import (
                 -   BinaryOpUGen(SUBTRACTION).ir:
                         left: 1.0
                         right: BinaryOpUGen(MULTIPLICATION).ir/0[0]
-                -   Control.kr:
-                        in_: 0.0
-                -   MaxLocalBufs.ir:
-                        maximum: 1.0
                 -   LocalBuf.ir:
                         channel_count: 1.0
+                        local_buffer_id: 0.0
                         frame_count: Control.ir[0:fft_buffer_size]
                 -   BufSamples.ir:
                         buffer_id: LocalBuf.ir[0]
                 -   BinaryOpUGen(MULTIPLICATION).ir/1:
                         left: BufSamples.ir[0]
                         right: 0.5
+                -   Control.kr:
+                        in_: 0.0
                 -   In.ar:
                         channel_count: 1
                         bus: Control.kr[0:in_]
@@ -411,18 +408,17 @@ from supriya.ugens.system import (
                 -   BinaryOpUGen(SUBTRACTION).ir:
                         left: 1.0
                         right: BinaryOpUGen(MULTIPLICATION).ir/0[0]
-                -   Control.kr:
-                        in_: 0.0
-                -   MaxLocalBufs.ir:
-                        maximum: 1.0
                 -   LocalBuf.ir:
                         channel_count: 1.0
+                        local_buffer_id: 0.0
                         frame_count: Control.ir[0:fft_buffer_size]
                 -   BufSamples.ir:
                         buffer_id: LocalBuf.ir[0]
                 -   BinaryOpUGen(MULTIPLICATION).ir/1:
                         left: BufSamples.ir[0]
                         right: 0.5
+                -   Control.kr:
+                        in_: 0.0
                 -   In.ar:
                         channel_count: 1
                         bus: Control.kr[0:in_]
@@ -658,13 +654,9 @@ def test_supriya(
                 -   BinaryOpUGen(SUBTRACTION).ir/0:
                         left: 1.0
                         right: BinaryOpUGen(MULTIPLICATION).ir/0[0]
-                -   Control.kr:
-                        in: 0.0
-                        dbFactor: 0.019999999552965164
-                -   MaxLocalBufs.ir:
-                        maximum: 1.0
                 -   LocalBuf.ir:
                         channel_count: 1.0
+                        local_buffer_id: 0.0
                         frame_count: Control.ir[0:fftBufSize]
                 -   BufSamples.ir:
                         buffer_id: LocalBuf.ir[0]
@@ -674,6 +666,9 @@ def test_supriya(
                 -   BinaryOpUGen(MULTIPLICATION).ir/1:
                         left: BinaryOpUGen(SUBTRACTION).ir/1[0]
                         right: 0.5
+                -   Control.kr:
+                        in: 0.0
+                        dbFactor: 0.019999999552965164
                 -   In.ar:
                         channel_count: 1
                         bus: Control.kr[0:in]

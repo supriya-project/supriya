@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from enum import Enum
 from itertools import zip_longest
@@ -44,6 +45,13 @@ from ..enums import (
 )
 from ..typing import MISSING, CalculationRateLike, Default, Missing, ParameterRateLike
 from ..utils import flatten, iterate_nwise
+
+
+class SynthDefWarning(Warning):
+    pass
+
+
+warnings.simplefilter("always", SynthDefWarning)
 
 
 class Check(Enum):
@@ -4941,17 +4949,20 @@ class UGen(UGenOperable, Sequence):
         self._inputs = tuple(inputs)
         self._input_keys = tuple(input_keys)
         self._uuid: uuid.UUID | None = None
-        if SynthDefBuilder._active_builders:
-            builder = SynthDefBuilder._active_builders[-1]
-            self._uuid = builder._uuid
-            builder._add_ugen(self)
-        for input_ in self._inputs:
-            if isinstance(input_, OutputProxy) and input_.ugen._uuid != self._uuid:
-                raise SynthDefError("UGen input in different scope")
         self._values = tuple(
             OutputProxy(ugen=self, index=i)
             for i in range(getattr(self, "_channel_count", 1))
         )
+        # Add to active builder
+        builder: SynthDefBuilder | None = None
+        if SynthDefBuilder._active_builders:
+            builder = SynthDefBuilder._active_builders[-1]
+            self._uuid = builder._uuid
+        for input_ in self._inputs:
+            if isinstance(input_, OutputProxy) and input_.ugen._uuid != self._uuid:
+                raise SynthDefError("UGen input in different scope")
+        if builder is not None:
+            builder._add_ugen(self)
 
     @overload
     def __getitem__(self, i: int) -> OutputProxy:
@@ -5383,7 +5394,13 @@ class SynthDefError(Exception):
 
 
 class SynthDef:
-    def __init__(self, ugens: Sequence[UGen], name: str | None = None) -> None:
+    def __init__(
+        self,
+        ugens: Sequence[UGen],
+        name: str | None = None,
+        reblock: int | tuple[str, int] | None = None,
+        resample: float | tuple[str, int] | None = None,
+    ) -> None:
         if not ugens:
             raise SynthDefError("No UGens provided")
         self._ugens = tuple(ugens)
@@ -5400,7 +5417,32 @@ class SynthDef:
         self._parameters: dict[str, tuple[Parameter, int]] = (
             self._collect_indexed_parameters(self._controls)
         )
+        self._reblock = reblock
+        self._resample = resample
+        self._local_buffer_count = 0
+        self._local_audio_bus_count = 0
+        self._local_control_bus_count = 0
+        self._count_local_resources()
         self._compiled_graph = _compile_ugen_graph(self)
+
+    def _count_local_resources(self) -> None:
+        from . import LocalBuf, LocalIn, LocalOut
+
+        for ugen in self._ugens:
+            if isinstance(ugen, LocalBuf):
+                self._local_buffer_count += 1
+            elif isinstance(ugen, (LocalIn, LocalOut)):
+                channel_count = (
+                    len(ugen) if isinstance(ugen, LocalIn) else len(ugen.inputs)
+                )
+                if ugen.calculation_rate == CalculationRate.AUDIO:
+                    self._local_audio_bus_count = max(
+                        self._local_audio_bus_count, channel_count
+                    )
+                elif ugen.calculation_rate == CalculationRate.CONTROL:
+                    self._local_control_bus_count = max(
+                        self._local_control_bus_count, channel_count
+                    )
 
     def __graph__(self) -> Graph:
         r"""
@@ -5422,7 +5464,7 @@ class SynthDef:
 
             >>> graph = synthdef.__graph__()
             >>> print(format(graph, "graphviz"))
-            digraph synthdef_4e5d18af62c02b10252a62def13fb402 {
+            digraph synthdef_b4965d0c5177a189e0c5886d3ae7785d {
                 graph [bgcolor=transparent,
                     color=lightslategrey,
                     dpi=72,
@@ -5467,8 +5509,6 @@ class SynthDef:
 
         def connect_nodes(ugen_node_mapping: dict[UGen, Node]) -> None:
             for ugen, tail_node in ugen_node_mapping.items():
-                # Don't graph synthetic inputs (e.g. MaxLocalBufs -> LocalBuf)
-                # because these inputs don't actually exist.
                 # Use the shortest length of input keys vs inputs.
                 for i, (_, input_) in enumerate(zip(ugen._input_keys, ugen._inputs)):
                     if not isinstance(input_, OutputProxy):
@@ -5614,11 +5654,16 @@ class SynthDef:
         return f"<{type(self).__name__}: {self.effective_name}>"
 
     def __str__(self) -> str:
-        result = [
-            "synthdef:",
-            f"    name: {self.effective_name}",
-            "    ugens:",
-        ]
+        result = ["synthdef:", f"    name: {self.effective_name}"]
+        if isinstance(self._reblock, int):
+            result.append(f"    reblock: {self._reblock}")
+        elif isinstance(self._reblock, tuple):
+            result.append(f"    reblock: {self._reblock[0]}[{self._reblock[1]}]")
+        if isinstance(self._resample, float):
+            result.append(f"    resample: {self._resample}")
+        elif isinstance(self._resample, tuple):
+            result.append(f"    resample: {self._resample[0]}[{self._resample[1]}]")
+        result.append("    ugens:")
         grouped_ugens: dict[tuple[type[UGen], CalculationRate, int], list[UGen]] = {}
         for ugen in self.ugens:
             key = (type(ugen), ugen.calculation_rate, ugen.special_index)
@@ -5648,8 +5693,6 @@ class SynthDef:
                     else:
                         for i, value in enumerate(parameter.value):
                             inputs[f"{parameter.name}[{i}]"] = str(value)
-            # Don't graph synthetic inputs (e.g. MaxLocalBufs -> LocalBuf)
-            # because these inputs don't actually exist.
             # Use the shortest length of input keys vs inputs.
             for input_key, input_ in zip(ugen._input_keys, ugen._inputs):
                 if isinstance(input_key, str):
@@ -5756,6 +5799,8 @@ class SynthDefBuilder:
     def __init__(self, **kwargs: Parameter | Sequence[float] | float) -> None:
         self._building = False
         self._parameters: dict[str, Parameter] = {}
+        self._reblock: Reblock | None = None
+        self._resample: Resample | None = None
         self._ugens: list[UGen] = []
         self._uuid = uuid.uuid4()
         for key, value in kwargs.items():
@@ -5843,27 +5888,16 @@ class SynthDefBuilder:
                     starting_control_index += 1
         return controls, control_mapping
 
-    def _cleanup_local_bufs(self, ugens: list[UGen]) -> list[UGen]:
-        from . import LocalBuf, MaxLocalBufs
+    def _assign_local_buffer_ids(self, ugens: list[UGen]) -> list[UGen]:
+        from . import LocalBuf
 
-        filtered_ugens: list[UGen] = []
-        local_bufs: list[UGen] = []
+        local_buffer_id = 0
         for ugen in ugens:
-            if isinstance(ugen, MaxLocalBufs):
-                continue  # purging MaxLocalBufs from the graph so we can rebuild
-            if isinstance(ugen, LocalBuf):
-                local_bufs.append(ugen)
-            filtered_ugens.append(ugen)
-        if local_bufs:
-            max_local_bufs = cast(OutputProxy, MaxLocalBufs.ir(maximum=len(local_bufs)))
-            for local_buf in local_bufs:
-                inputs: list[OutputProxy | float] = list(local_buf.inputs[:2])
-                inputs.append(max_local_bufs)
-                local_buf._inputs = tuple(inputs)
-            # Insert the MaxLocalBufs just before the first LocalBuf
-            index = filtered_ugens.index(local_bufs[0])
-            filtered_ugens[index:index] = [max_local_bufs.ugen]
-        return filtered_ugens
+            if not isinstance(ugen, LocalBuf):
+                continue
+            ugen._inputs = (float(local_buffer_id), *ugen._inputs[1:])
+            local_buffer_id += 1
+        return ugens
 
     def _cleanup_pv_chains(self, ugens: list[UGen]) -> list[UGen]:
         from . import LocalBuf, PV_ChainUGen, PV_Copy
@@ -6022,7 +6056,7 @@ class SynthDefBuilder:
             >>> synthdef = builder.build()
             >>> print(synthdef)
             synthdef:
-                name: 4e5d18af62c02b10252a62def13fb402
+                name: b4965d0c5177a189e0c5886d3ae7785d
                 ugens:
                 -   Control.kr:
                         amplitude: 1.0
@@ -6060,7 +6094,7 @@ class SynthDefBuilder:
                 ugens = controls + ugens
                 ugens = self._remap_controls(ugens, control_mapping)
                 ugens = self._cleanup_pv_chains(ugens)
-                ugens = self._cleanup_local_bufs(ugens)
+                ugens = self._assign_local_buffer_ids(ugens)
                 ugens = self._sort_topologically(ugens)
                 if optimize:
                     ugens = self._optimize(ugens)
@@ -6220,6 +6254,44 @@ def synthdef(*args: str | tuple[str, float]) -> Callable[[Callable], SynthDef]:
     return inner
 
 
+def _compile_block_size(synthdef: SynthDef) -> bytes:
+    if synthdef._reblock is None:
+        return _encode_unsigned_int_32bit(0) + _encode_unsigned_int_32bit(0)
+    elif isinstance(synthdef._reblock, int):
+        return _encode_unsigned_int_32bit(
+            synthdef._reblock
+        ) + _encode_unsigned_int_32bit(0)
+    name, parameter_output_index = synthdef._reblock
+    parameter_start_index = synthdef._parameters[name][1]
+    return _encode_unsigned_int_32bit(0xFFFFFFFF) + _encode_unsigned_int_32bit(
+        parameter_start_index + parameter_output_index
+    )
+
+
+def _compile_resampling_factor(synthdef: SynthDef) -> bytes:
+    if synthdef._resample is None:
+        return _encode_float(1.0) + _encode_unsigned_int_32bit(0)
+    elif isinstance(synthdef._resample, float):
+        return _encode_float(synthdef._resample) + _encode_unsigned_int_32bit(0)
+    name, parameter_output_index = synthdef._resample
+    parameter_start_index = synthdef._parameters[name][1]
+    return _encode_float(-1.0) + _encode_unsigned_int_32bit(
+        parameter_start_index + parameter_output_index
+    )
+
+
+def _compile_local_buffer_count(synthdef: SynthDef) -> bytes:
+    return _encode_unsigned_int_32bit(synthdef._local_buffer_count)
+
+
+def _compile_local_audio_bus_count(synthdef: SynthDef) -> bytes:
+    return _encode_unsigned_int_32bit(synthdef._local_audio_bus_count)
+
+
+def _compile_local_control_bus_count(synthdef: SynthDef) -> bytes:
+    return _encode_unsigned_int_32bit(synthdef._local_control_bus_count)
+
+
 def _compile_constants(synthdef: SynthDef) -> bytes:
     return b"".join(
         [
@@ -6244,11 +6316,11 @@ def _compile_parameters(synthdef: SynthDef) -> bytes:
 
 
 def _compile_synthdef(synthdef: SynthDef, name: str) -> bytes:
-    return b"".join(
-        [
-            _encode_string(name),
-            _compile_ugen_graph(synthdef),
-        ]
+    return (
+        _encode_unsigned_int_32bit(
+            len(compiled := _encode_string(name) + _compile_ugen_graph(synthdef)) + 4
+        )
+        + compiled
     )
 
 
@@ -6285,6 +6357,11 @@ def _compile_ugen_graph(synthdef):
             _compile_parameters(synthdef),
             _compile_ugens(synthdef),
             _encode_unsigned_int_16bit(0),  # no variants, please
+            _compile_block_size(synthdef),
+            _compile_resampling_factor(synthdef),
+            _compile_local_buffer_count(synthdef),
+            _compile_local_audio_bus_count(synthdef),
+            _compile_local_control_bus_count(synthdef),
         ]
     )
 
@@ -6327,7 +6404,7 @@ def compile_synthdefs(
     return b"".join(
         [
             b"SCgf",
-            _encode_unsigned_int_32bit(2),
+            _encode_unsigned_int_32bit(3),
             _encode_unsigned_int_16bit(len(synthdefs_)),
             *(
                 _compile_synthdef(
@@ -6374,10 +6451,16 @@ def _decode_constants(value: bytes, index: int) -> tuple[Sequence[float], int]:
     return constants, index
 
 
-def _decode_parameters(value: bytes, index: int) -> tuple[dict[int, Parameter], int]:
+def _decode_parameters(
+    value: bytes, index: int
+) -> tuple[dict[int, Parameter], int, int]:
+    """
+    Decode parameters, returning the indexed parameters, the control count (the
+    total number of parameter values) and the new index.
+    """
     parameter_values = []
-    parameter_count, index = _decode_int_32bit(value, index)
-    for _ in range(parameter_count):
+    control_count, index = _decode_int_32bit(value, index)
+    for _ in range(control_count):
         parameter_value, index = _decode_float(value, index)
         parameter_values.append(parameter_value)
     parameter_count, index = _decode_int_32bit(value, index)
@@ -6406,7 +6489,7 @@ def _decode_parameters(value: bytes, index: int) -> tuple[dict[int, Parameter], 
                 )
             )
         indexed_parameters.sort(key=lambda x: parameter_names.index(x[1].name or ""))
-    return dict(indexed_parameters), index
+    return dict(indexed_parameters), control_count, index
 
 
 def _decompile_control_parameters(
@@ -6439,12 +6522,52 @@ def _decompile_control_parameters(
     return parameters
 
 
+def _decode_parameter_reference(
+    indexed_parameters: dict[int, Parameter], control_index: int
+) -> tuple[str, int]:
+    """
+    Map a flat control-output index back to a (parameter name, output index) pair.
+    """
+    for start_index, parameter in indexed_parameters.items():
+        if start_index <= control_index < start_index + len(parameter):
+            if parameter.name is None:
+                raise ValueError(parameter)
+            return parameter.name, control_index - start_index
+    raise ValueError(control_index)
+
+
+def _decode_reblock(
+    value: bytes, index: int, indexed_parameters: dict[int, Parameter]
+) -> tuple[int | tuple[str, int] | None, int]:
+    block_size, index = _decode_int_32bit(value, index)
+    control_index, index = _decode_int_32bit(value, index)
+    if block_size == 0xFFFFFFFF:
+        return _decode_parameter_reference(indexed_parameters, control_index), index
+    if block_size == 0:
+        return None, index
+    return block_size, index
+
+
+def _decode_resample(
+    value: bytes, index: int, indexed_parameters: dict[int, Parameter]
+) -> tuple[float | tuple[str, int] | None, int]:
+    factor, index = _decode_float(value, index)
+    control_index, index = _decode_int_32bit(value, index)
+    if factor == -1.0:
+        return _decode_parameter_reference(indexed_parameters, control_index), index
+    if factor in (0.0, 1.0):
+        return None, index
+    return factor, index
+
+
 def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
     from supriya import ugens
 
+    start_index = index
+    synthdef_size, index = _decode_int_32bit(value, index)
     name, index = _decode_string(value, index)
     constants, index = _decode_constants(value, index)
-    indexed_parameters, index = _decode_parameters(value, index)
+    indexed_parameters, control_count, index = _decode_parameters(value, index)
     decompiled_ugens: list[UGen] = []
     ugen_count, index = _decode_int_32bit(value, index)
     for i in range(ugen_count):
@@ -6467,6 +6590,11 @@ def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
                 inputs.append(output_proxy)
         for _ in range(output_count):
             _output_rate, index = _decode_int_8bit(value, index)
+        if ugen_name == "MaxLocalBufs":
+            raise ValueError(
+                "MaxLocalBufs is not supported: SynthDefs with local buffers must "
+                "be recreated with SuperCollider 3.15 or later"
+            )
         ugen_class = cast(type[UGen], getattr(ugens, ugen_name, None))
         ugen = UGen.__new__(ugen_class)
         if issubclass(ugen_class, Control):
@@ -6503,8 +6631,27 @@ def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
                 **kwargs,
             )
         decompiled_ugens.append(ugen)
-    _variants_count, index = _decode_int_16bit(value, index)
-    synthdef = SynthDef(ugens=decompiled_ugens, name=name)
+    variants_count, index = _decode_int_16bit(value, index)
+    for _ in range(variants_count):
+        # variants are not supported: read past them to keep the index aligned
+        _variant_name, index = _decode_string(value, index)
+        for _ in range(control_count):
+            _variant_value, index = _decode_float(value, index)
+    reblock, index = _decode_reblock(value, index, indexed_parameters)
+    resample, index = _decode_resample(value, index, indexed_parameters)
+    # The local buffer / audio bus / control bus counts are derived from the
+    # UGens by SynthDef, so the values stored in the file are not needed.
+    _local_buffer_count, index = _decode_int_32bit(value, index)
+    _local_audio_bus_count, index = _decode_int_32bit(value, index)
+    _local_control_bus_count, index = _decode_int_32bit(value, index)
+    if index != start_index + synthdef_size:
+        raise ValueError(
+            f"SynthDef size mismatch: expected {synthdef_size} bytes, "
+            f"parsed {index - start_index}"
+        )
+    synthdef = SynthDef(
+        ugens=decompiled_ugens, name=name, reblock=reblock, resample=resample
+    )
     if synthdef.name == synthdef.anonymous_name:
         synthdef._name = None
     return synthdef, index
@@ -6521,7 +6668,9 @@ def decompile_synthdefs(value: bytes) -> list[SynthDef]:
     index = 4
     if value[:index] != b"SCgf":
         raise ValueError(value)
-    _file_version, index = _decode_int_32bit(value, index)
+    file_version, index = _decode_int_32bit(value, index)
+    if file_version != 3:
+        raise ValueError(f"Unsupported SynthDef file version: {file_version}")
     synthdef_count, index = _decode_int_16bit(value, index)
     for _ in range(synthdef_count):
         synthdef, index = _decompile_synthdef(value, index)
@@ -6529,9 +6678,100 @@ def decompile_synthdefs(value: bytes) -> list[SynthDef]:
     return synthdefs
 
 
+def _is_power_of_two(n: int) -> bool:
+    return n > 0 and (n & (n - 1)) == 0
+
+
+class Reblock:
+    """
+    Specify a SynthDef-internal block size.
+
+    Input must be a non-zero integer power-of-two, or a reference to a SynthDef parameter.
+    """
+
+    def __init__(self, block_size: OutputProxy | int = 1) -> None:
+        self._block_size: OutputProxy | int
+        # if a int, it must be 0 or a power of 2
+        if isinstance(block_size, int):
+            if not _is_power_of_two(block_size):
+                raise ValueError(block_size)
+            self._block_size = int(block_size)
+        # if an output proxy, it must be for a parameter
+        elif isinstance(block_size, OutputProxy):
+            if not isinstance(block_size.ugen, Parameter):
+                raise TypeError(block_size)
+            self._block_size = block_size
+        if SynthDefBuilder._active_builders:
+            builder = SynthDefBuilder._active_builders[-1]
+            if builder._resample is not None:
+                warnings.warn(
+                    "SynthDefBuilder reblocking factor already set.",
+                    SynthDefWarning,
+                )
+            # warn if already set
+            # error if parameter does not belong to the builder
+            if (
+                isinstance(self._block_size, OutputProxy)
+                and self._block_size.ugen._uuid != builder._uuid
+            ):
+                raise SynthDefError("UGen input in different scope")
+            builder._reblock = self
+
+    def build(self) -> tuple[str, int] | int:
+        if isinstance(self._block_size, int):
+            return self._block_size
+        assert isinstance(self._block_size.ugen, Parameter)
+        assert self._block_size.ugen.name
+        return self._block_size.ugen.name, self._block_size.index
+
+
+class Resample:
+    """
+    Specify a SynthDef-internal resampling (upsampling) factor.
+
+    Input must be a non-zero integer power-of-two, or a reference to a SynthDef parameter.
+    """
+
+    def __init__(self, resampling_factor: OutputProxy | float = 1.0) -> None:
+        self._resampling_factor: OutputProxy | float
+        # if a float, it must be a power of 2
+        #   only non-zero positive values are supported now
+        if isinstance(resampling_factor, float):
+            if not _is_power_of_two(int(resampling_factor)):
+                raise ValueError(resampling_factor)
+            self._resampling_factor = float(resampling_factor)
+        # if an output proxy, it must be for a parameter
+        elif isinstance(resampling_factor, OutputProxy):
+            if not isinstance(resampling_factor.ugen, Parameter):
+                raise TypeError(resampling_factor)
+            self._resampling_factor = resampling_factor
+        if SynthDefBuilder._active_builders:
+            builder = SynthDefBuilder._active_builders[-1]
+            # warn if already set
+            if builder._resample is not None:
+                warnings.warn(
+                    "SynthDefBuilder resampling factor already set.",
+                    SynthDefWarning,
+                )
+            # error if parameter does not belong to the builder
+            if (
+                isinstance(self._resampling_factor, OutputProxy)
+                and self._resampling_factor.ugen._uuid != builder._uuid
+            ):
+                raise SynthDefError("UGen input in different scope")
+            builder._resample = self
+
+    def build(self) -> tuple[str, int] | float:
+        if isinstance(self._resampling_factor, float):
+            return self._resampling_factor
+        assert isinstance(self._resampling_factor.ugen, Parameter)
+        assert self._resampling_factor.ugen.name
+        return self._resampling_factor.ugen.name, self._resampling_factor.index
+
+
 class SuperColliderSynthDef:
     def __init__(
-        self, name: str, body: str, rates: str | None = None, version: int = 2
+        self, name: str, body: str, rates: str | None = None, version: int = 3
     ):
         self.name = name
         self.body = normalize(body)

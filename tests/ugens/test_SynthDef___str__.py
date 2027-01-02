@@ -13,7 +13,7 @@ def test_multi_value_parameters() -> None:
     assert str(synthdef) == normalize(
         """
         synthdef:
-            name: 58528261cb129f5bee634d41a34e082c
+            name: e805a6d8896aead69302c49032e5f111
             ugens:
             -   Control.kr:
                     amp: 0.1
