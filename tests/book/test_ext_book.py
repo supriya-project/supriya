@@ -31,8 +31,8 @@ def test_sphinx_book_html(caplog, app, status, warning, rm_dirs):
     assert not warning.getvalue().strip()
     image_path = pathlib.Path(app.outdir) / "_images"
     expected_file_names = [
-        "score-0c3a86ac039b84ca308975d210f0245607074cc97d76fcc5999aea0174460d0a.aiff",
-        "score-0c3a86ac039b84ca308975d210f0245607074cc97d76fcc5999aea0174460d0a.osc",
+        "score-ee6b2cec644b90e8af398ae9ca97ef4bdc699419d7b3f746e2165c0a956845d4.aiff",
+        "score-ee6b2cec644b90e8af398ae9ca97ef4bdc699419d7b3f746e2165c0a956845d4.osc",
     ]
     if platform.system() != "Windows":
         expected_file_names.extend(
