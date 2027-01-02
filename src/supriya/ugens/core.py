@@ -6446,10 +6446,16 @@ def _decode_constants(value: bytes, index: int) -> tuple[Sequence[float], int]:
     return constants, index
 
 
-def _decode_parameters(value: bytes, index: int) -> tuple[dict[int, Parameter], int]:
+def _decode_parameters(
+    value: bytes, index: int
+) -> tuple[dict[int, Parameter], int, int]:
+    """
+    Decode parameters, returning the indexed parameters, the control count (the
+    total number of parameter values) and the new index.
+    """
     parameter_values = []
-    parameter_count, index = _decode_int_32bit(value, index)
-    for _ in range(parameter_count):
+    control_count, index = _decode_int_32bit(value, index)
+    for _ in range(control_count):
         parameter_value, index = _decode_float(value, index)
         parameter_values.append(parameter_value)
     parameter_count, index = _decode_int_32bit(value, index)
@@ -6478,7 +6484,7 @@ def _decode_parameters(value: bytes, index: int) -> tuple[dict[int, Parameter], 
                 )
             )
         indexed_parameters.sort(key=lambda x: parameter_names.index(x[1].name or ""))
-    return dict(indexed_parameters), index
+    return dict(indexed_parameters), control_count, index
 
 
 def _decompile_control_parameters(
@@ -6511,12 +6517,52 @@ def _decompile_control_parameters(
     return parameters
 
 
+def _decode_parameter_reference(
+    indexed_parameters: dict[int, Parameter], control_index: int
+) -> tuple[str, int]:
+    """
+    Map a flat control-output index back to a (parameter name, output index) pair.
+    """
+    for start_index, parameter in indexed_parameters.items():
+        if start_index <= control_index < start_index + len(parameter):
+            if parameter.name is None:
+                raise ValueError(parameter)
+            return parameter.name, control_index - start_index
+    raise ValueError(control_index)
+
+
+def _decode_reblock(
+    value: bytes, index: int, indexed_parameters: dict[int, Parameter]
+) -> tuple[int | tuple[str, int] | None, int]:
+    block_size, index = _decode_int_32bit(value, index)
+    control_index, index = _decode_int_32bit(value, index)
+    if block_size == 0xFFFFFFFF:
+        return _decode_parameter_reference(indexed_parameters, control_index), index
+    if block_size == 0:
+        return None, index
+    return block_size, index
+
+
+def _decode_resample(
+    value: bytes, index: int, indexed_parameters: dict[int, Parameter]
+) -> tuple[float | tuple[str, int] | None, int]:
+    factor, index = _decode_float(value, index)
+    control_index, index = _decode_int_32bit(value, index)
+    if factor == -1.0:
+        return _decode_parameter_reference(indexed_parameters, control_index), index
+    if factor in (0.0, 1.0):
+        return None, index
+    return factor, index
+
+
 def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
     from supriya import ugens
 
+    start_index = index
+    synthdef_size, index = _decode_int_32bit(value, index)
     name, index = _decode_string(value, index)
     constants, index = _decode_constants(value, index)
-    indexed_parameters, index = _decode_parameters(value, index)
+    indexed_parameters, control_count, index = _decode_parameters(value, index)
     decompiled_ugens: list[UGen] = []
     ugen_count, index = _decode_int_32bit(value, index)
     for i in range(ugen_count):
@@ -6575,8 +6621,26 @@ def _decompile_synthdef(value: bytes, index: int) -> tuple[SynthDef, int]:
                 **kwargs,
             )
         decompiled_ugens.append(ugen)
-    _variants_count, index = _decode_int_16bit(value, index)
-    synthdef = SynthDef(ugens=decompiled_ugens, name=name)
+    variants_count, index = _decode_int_16bit(value, index)
+    for _ in range(variants_count):
+        # variants are not supported: read past them to keep the index aligned
+        _variant_name, index = _decode_string(value, index)
+        for _ in range(control_count):
+            _variant_value, index = _decode_float(value, index)
+    reblock, index = _decode_reblock(value, index, indexed_parameters)
+    resample, index = _decode_resample(value, index, indexed_parameters)
+    # TODO: Use local buffer / audio bus / control bus counts once implemented
+    _local_buffer_count, index = _decode_int_32bit(value, index)
+    _local_audio_bus_count, index = _decode_int_32bit(value, index)
+    _local_control_bus_count, index = _decode_int_32bit(value, index)
+    if index != start_index + synthdef_size:
+        raise ValueError(
+            f"SynthDef size mismatch: expected {synthdef_size} bytes, "
+            f"parsed {index - start_index}"
+        )
+    synthdef = SynthDef(
+        ugens=decompiled_ugens, name=name, reblock=reblock, resample=resample
+    )
     if synthdef.name == synthdef.anonymous_name:
         synthdef._name = None
     return synthdef, index
