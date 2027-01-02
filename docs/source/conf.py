@@ -93,6 +93,8 @@ linkcheck_ignore = [
     # she always 403s but we love her anyways
     "https://lame.sourceforge.io/",
     "https://www.trevorbaca.com/",
+    # github.com rate limits and blocks automated link checks
+    r"https?://(www\.)?github\.com/.*",
 ]
 
 ### OPENGRAPH ###
