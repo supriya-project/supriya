@@ -691,7 +691,7 @@ def test_building_is_idempotent() -> None:
     assert normalize(str(synthdef_a)) == normalize(
         """
         synthdef:
-            name: 937772273a43d21bcd7b9f096f42648a
+            name: 747bc936794acc6964c4516ea3b713d3
             ugens:
             -   Control.kr:
                     amplitude: 0.0

@@ -34,6 +34,7 @@ def test_01() -> None:
         b'SCgf'
         b'\x00\x00\x00\x02'
         b'\x00\x01'
+            b'\x00\x00\x01\x3b'
             b'\x0cLocalBufTest'
                 b'\x00\x00\x00\x04'
                     b'?\x80\x00\x00'
@@ -109,6 +110,13 @@ def test_01() -> None:
                             b'\x00\x00\x00\x04'
                             b'\x00\x00\x00\x00'
                 b'\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'?\x80\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
+                b'\x00\x00\x00\x00'
     )
     # fmt: on
     py_compiled_synthdef = py_synthdef.compile()
