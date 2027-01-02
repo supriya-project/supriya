@@ -53,7 +53,7 @@ jobs:
     - uses: supriya-project/setup-audio@0b48b9cfa0cf0c05b960755cb4829d336a388ed6 # v1.0.2
     - uses: supriya-project/setup-supercollider@a6d3b7785ce1a316b2000a663a516934e7b47f42 # v1.1.4
       with:
-        ref: Version-3.14.1
+        ref: develop
     - name: Install Supriya
       run: uv sync
     - name: Install APT deps
